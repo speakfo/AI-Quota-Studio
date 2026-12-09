@@ -7,6 +7,9 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 import WidgetKit
+import os
+
+private let logger = Logger(subsystem: "AIQuotaStudio", category: "Settings")
 
 // MARK: - Menu bar popover
 
@@ -358,6 +361,8 @@ private struct QuotaMetricColumn: View {
 struct SettingsView: View {
     @AppStorage(L10n.languageKey, store: L10n.defaults) private var language = AppLanguage.english.rawValue
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    /// Registered, but turned off in System Settings → Login Items.
+    @State private var needsLoginItemApproval = SMAppService.mainApp.status == .requiresApproval
     @State private var refreshInterval = QuotaConfig.refreshIntervalMinutes
 
     private static let intervals: [(minutes: Int, title: String)] = [
@@ -411,10 +416,14 @@ struct SettingsView: View {
             SettingsSection(title: L10n.tr("Startup")) {
                 Toggle(L10n.tr("Launch at login"), isOn: $launchAtLogin)
                     .onChange(of: launchAtLogin) { _, enabled in
-                        try? enabled ? SMAppService.mainApp.register()
-                                     : SMAppService.mainApp.unregister()
-                        launchAtLogin = SMAppService.mainApp.status == .enabled
+                        setLaunchAtLogin(enabled)
                     }
+                if needsLoginItemApproval {
+                    Button(L10n.tr("Allow in System Settings…")) {
+                        SMAppService.openSystemSettingsLoginItems()
+                    }
+                    .font(.caption)
+                }
                 Text(L10n.tr("The app runs in the menu bar, without a Dock icon."))
                     .font(.caption2)
                     .foregroundColor(.secondary)
@@ -431,8 +440,30 @@ struct SettingsView: View {
         .navigationTitle(L10n.tr("AI Quota Studio Settings"))
         .onAppear {
             refreshInterval = QuotaConfig.refreshIntervalMinutes
-            launchAtLogin = SMAppService.mainApp.status == .enabled
+            syncLoginItemStatus()
         }
+    }
+
+    private func setLaunchAtLogin(_ enabled: Bool) {
+        let service = SMAppService.mainApp
+        // Also called when the toggle is set from the actual status below:
+        // nothing to do then, and no unregister() behind the user's back.
+        guard enabled != (service.status == .enabled) else { return }
+        do {
+            if enabled { try service.register() } else { try service.unregister() }
+        } catch {
+            logger.error("Launch at login: \(error.localizedDescription)")
+        }
+        if enabled && service.status == .requiresApproval {
+            SMAppService.openSystemSettingsLoginItems()
+        }
+        syncLoginItemStatus()
+    }
+
+    private func syncLoginItemStatus() {
+        let status = SMAppService.mainApp.status
+        launchAtLogin = status == .enabled
+        needsLoginItemApproval = status == .requiresApproval
     }
 }
 
