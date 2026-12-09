@@ -6,6 +6,8 @@
 #
 # The version is MARKETING_VERSION from the project; bump it in Xcode first.
 # Requires: Xcode, gh (signed in), a clean git tree for a real release.
+# A release that failed halfway is finished by running the script again on the
+# same commit: an existing tag on HEAD is reused and the zip is re-uploaded.
 
 set -euo pipefail
 
@@ -14,22 +16,29 @@ TAP_REPO="speakfo/homebrew-tap"
 CASK="ai-quota-studio"
 APP_NAME="AI Quota Studio"
 
+usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; }
+
+# Anything but these two forms must not fall through to a real release.
 DRY_RUN=0
-[[ "${1:-}" == "--dry-run" ]] && DRY_RUN=1
+case "$*" in
+    "") ;;
+    --dry-run) DRY_RUN=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "error: unknown arguments: $*" >&2; usage >&2; exit 2 ;;
+esac
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="$ROOT/build/release"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 cd "$ROOT"
 
-settings() {
-    xcodebuild -project "$APP_NAME.xcodeproj" -scheme "$APP_NAME" -configuration Release \
-        -showBuildSettings 2>/dev/null
-}
-setting() { settings | awk -v k="$1" '$1 == k { print $3; exit }'; }
+SETTINGS="$(xcodebuild -project "$APP_NAME.xcodeproj" -scheme "$APP_NAME" -configuration Release \
+    -showBuildSettings 2>/dev/null)"
+setting() { awk -v k="$1" '$1 == k { print $3; exit }' <<< "$SETTINGS"; }
 
 VERSION="$(setting MARKETING_VERSION)"
 BUNDLE_ID="$(setting PRODUCT_BUNDLE_IDENTIFIER)"
+MIN_MACOS="$(setting MACOSX_DEPLOYMENT_TARGET)"
 TAG="v$VERSION"
 ZIP="AI-Quota-Studio-$VERSION.zip"
 
@@ -43,9 +52,12 @@ fi
 if (( ! DRY_RUN )); then
     [[ -z "$(git status --porcelain)" ]] || { echo "error: working tree is not clean" >&2; exit 1; }
     gh auth status >/dev/null 2>&1 || { echo "error: run 'gh auth login'" >&2; exit 1; }
-    if git rev-parse "$TAG" >/dev/null 2>&1; then
-        echo "error: tag $TAG already exists; bump MARKETING_VERSION" >&2
-        exit 1
+    if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+        if [[ "$(git rev-list -n 1 "$TAG")" != "$(git rev-parse HEAD)" ]]; then
+            echo "error: tag $TAG is on another commit; bump MARKETING_VERSION" >&2
+            exit 1
+        fi
+        echo "==> Tag $TAG is already on HEAD: finishing that release"
     fi
 fi
 
@@ -60,7 +72,10 @@ xcodebuild -project "$APP_NAME.xcodeproj" -scheme "$APP_NAME" -configuration Rel
 
 APP="$BUILD/DerivedData.noindex/Build/Products/Release/$APP_NAME.app"
 codesign --verify --deep --strict "$APP"
-if codesign -d --entitlements - "$APP" "$APP/Contents/PlugIns/"*.appex 2>/dev/null | grep -q get-task-allow; then
+# Captured first: under pipefail, `grep -q` exiting early could make codesign
+# fail with SIGPIPE and the check pass by mistake.
+ENTITLEMENTS="$(codesign -d --entitlements - "$APP" "$APP/Contents/PlugIns/"*.appex 2>/dev/null)"
+if grep -q get-task-allow <<< "$ENTITLEMENTS"; then
     echo "error: get-task-allow in the release build" >&2
     exit 1
 fi
@@ -86,6 +101,7 @@ cask "$CASK" do
   desc "Menu bar app and widgets for Claude Code, Antigravity and Codex quota usage"
   homepage "https://github.com/$REPO"
 
+  # The symbol only names the major release; the app needs 26.5 or later.
   depends_on macos: :tahoe
 
   app "$APP_NAME.app"
@@ -96,6 +112,8 @@ cask "$CASK" do
   end
 
   uninstall quit: "$BUNDLE_ID"
+
+  caveats "AI Quota Studio requires macOS $MIN_MACOS or later."
 
   zap trash: [
     "~/Library/Application Support/AIQuota",
@@ -111,10 +129,16 @@ if (( DRY_RUN )); then
 fi
 
 echo "==> Publishing $TAG"
-git tag "$TAG"
+git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || git tag "$TAG"
 git push origin "$TAG"
-gh release create "$TAG" "$BUILD/$ZIP" --repo "$REPO" --title "$APP_NAME $VERSION" \
-    --notes "Install: \`brew tap ${TAP_REPO%%/*}/${TAP_REPO#*/homebrew-} && brew install --cask $CASK\`"
+if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+    # Left by a failed run: the new build has a different checksum, and the
+    # cask below is made for it.
+    gh release upload "$TAG" "$BUILD/$ZIP" --repo "$REPO" --clobber
+else
+    gh release create "$TAG" "$BUILD/$ZIP" --repo "$REPO" --title "$APP_NAME $VERSION" \
+        --notes "Install: \`brew tap ${TAP_REPO%%/*}/${TAP_REPO#*/homebrew-} && brew install --cask $CASK\`"
+fi
 
 echo "==> Updating $TAP_REPO"
 TAP="$BUILD/tap"
@@ -126,7 +150,11 @@ TAP_GIT=(git -C "$TAP" "${GIT_AUTH[@]}"
 mkdir -p "$TAP/Casks"
 cp "$CASK_FILE" "$TAP/Casks/$CASK.rb"
 "${TAP_GIT[@]}" add "Casks/$CASK.rb"
-"${TAP_GIT[@]}" commit --quiet -m "$CASK $VERSION"
-"${TAP_GIT[@]}" push --quiet
+if "${TAP_GIT[@]}" diff --cached --quiet; then
+    echo "    the tap already has this cask"
+else
+    "${TAP_GIT[@]}" commit --quiet -m "$CASK $VERSION"
+    "${TAP_GIT[@]}" push --quiet
+fi
 
 echo "==> Done: brew tap ${TAP_REPO%%/*}/${TAP_REPO#*/homebrew-} && brew install --cask $CASK"
