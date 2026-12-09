@@ -21,8 +21,9 @@ private let logger = Logger(subsystem: "AIQuotaStudio", category: "CLIRunner")
 ///    cannot open a tab.
 /// 2. **Wall-clock timeouts.** `DispatchTime` stops while the system sleeps,
 ///    so a hung process lived for tens of minutes instead of 30 seconds.
-/// 3. **Hard termination.** SIGTERM, then SIGKILL if that did not help. Running
-///    processes are registered so they can be killed before sleep.
+/// 3. **Hard termination.** SIGTERM, then SIGKILL if that did not help, to the
+///    whole process group. Running processes are registered so they can be
+///    killed before sleep.
 enum CLIRunner {
 
     // MARK: - Browser stub
@@ -107,7 +108,7 @@ enum CLIRunner {
         let running = processes.filter(\.isRunning)
         for process in running {
             logger.notice("Killing CLI before system sleep: pid \(process.processIdentifier)")
-            process.terminate()
+            signalGroup(of: process, SIGTERM)
         }
         // The system grants sleep observers a few seconds; one is enough for a
         // CLI to exit on SIGTERM, the rest get SIGKILL.
@@ -115,8 +116,8 @@ enum CLIRunner {
         while running.contains(where: \.isRunning) && Date() < deadline {
             usleep(50_000)
         }
-        for process in running where process.isRunning {
-            stop(process, hard: true)
+        for process in running {
+            signalGroup(of: process, SIGKILL)
         }
     }
 
@@ -217,7 +218,9 @@ enum CLIRunner {
         if !timedOut && isComplete == nil {
             waitForExit(process, seconds: 2)
         }
-        if process.isRunning {
+        // After a timeout the CLI itself may be gone while a descendant still
+        // holds stdout open, so the group is killed either way.
+        if process.isRunning || timedOut {
             terminate(process, binary: binary)
         }
         if timedOut { return nil }
@@ -229,14 +232,15 @@ enum CLIRunner {
         return text
     }
 
-    /// SIGTERM, then SIGKILL if the process is still alive after 3 seconds.
+    /// SIGTERM to the CLI and its descendants, SIGKILL to whatever is left
+    /// after 3 seconds.
     private static func terminate(_ process: Process, binary: String) {
-        stop(process, hard: false)
+        signalGroup(of: process, SIGTERM)
         waitForExit(process, seconds: 3)
         if process.isRunning {
             logger.warning("\(binary) ignored SIGTERM — sending SIGKILL")
-            stop(process, hard: true)
         }
+        signalGroup(of: process, SIGKILL)
     }
 
     private static func environment(home: String, binary: String, shim: URL) -> [String: String] {
@@ -266,13 +270,11 @@ enum CLIRunner {
         }
     }
 
-    private static func stop(_ process: Process, hard: Bool) {
-        guard process.isRunning else { return }
-        if hard {
-            kill(process.processIdentifier, SIGKILL)
-        } else {
-            process.terminate()
-        }
+    /// `Process` starts the CLI as the leader of its own process group, so the
+    /// group holds the CLI and everything it spawned, and nothing of ours.
+    /// A descendant that ignores SIGTERM would otherwise outlive the timeout.
+    private static func signalGroup(of process: Process, _ signal: Int32) {
+        kill(-process.processIdentifier, signal)
     }
 }
 
