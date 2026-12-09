@@ -121,13 +121,13 @@ cask "$CASK" do
 
   uninstall quit: "$BUNDLE_ID"
 
-  caveats "AI Quota Studio requires macOS $MIN_MACOS or later."
-
   zap trash: [
     "~/Library/Application Support/AIQuota",
     "~/Library/Containers/$BUNDLE_ID.AIQuotaWidget",
     "~/Library/Preferences/$BUNDLE_ID.plist",
   ]
+
+  caveats "AI Quota Studio requires macOS $MIN_MACOS or later."
 end
 EOF
 
