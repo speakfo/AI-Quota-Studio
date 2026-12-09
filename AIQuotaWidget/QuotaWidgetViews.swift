@@ -97,7 +97,7 @@ struct QuotaRowView: View {
 
     private var footnote: String {
         guard let status else { return missingNote ?? L10n.tr("no data") }
-        if status.didResetSinceMeasurement { return L10n.tr("window reset") }
+        if let note = status.resetNote { return note }
         return L10n.tr("resets in %@", QuotaFormat.countdown(to: status.resetsAt, now: now))
     }
 }

@@ -124,6 +124,14 @@ struct QuotaWindowStatus {
     let resetsAt: Date?
     /// Measured before the reset point, which has already passed.
     let didResetSinceMeasurement: Bool
+
+    /// What to say instead of a countdown, if there is nothing to count down to.
+    /// Claude reports no reset time while the 5-hour window has not started.
+    var resetNote: String? {
+        if didResetSinceMeasurement { return L10n.tr("window reset") }
+        guard resetsAt == nil else { return nil }
+        return usedPercent == 0 ? L10n.tr("window not started") : L10n.tr("reset time unknown")
+    }
 }
 
 extension QuotaWindow {

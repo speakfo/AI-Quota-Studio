@@ -343,7 +343,7 @@ private struct QuotaMetricColumn: View {
                     .monospacedDigit()
                     .foregroundColor(status == nil ? .secondary : .primary)
             }
-            Text(status.map { QuotaFormat.countdown(to: $0.resetsAt, now: now) } ?? missingNote ?? "—")
+            Text(status.map { $0.resetNote ?? QuotaFormat.countdown(to: $0.resetsAt, now: now) } ?? missingNote ?? "—")
                 .font(.system(size: 10))
                 .foregroundColor(.secondary)
                 .lineLimit(1)
