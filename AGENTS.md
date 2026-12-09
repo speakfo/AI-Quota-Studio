@@ -117,8 +117,9 @@ the free plan only a month (`secondary: null`). The Codex menu card and widget b
 ("Gemini 4 Argon" / "Gemini 4 Argon Weekly Limit"). A single-model line names the model in the
 window label; it goes to `QuotaSnapshot.models`, not `windows`, otherwise it would overwrite the
 family limit. The menu card and the widget show model limits as extra rows under their family
-(in the widget: medium and large; both switch to denser rows to keep the height, the small one
-has no room).
+(in the widget: medium and large, at most one per family, the most used; both switch to denser rows
+to keep the height, the small one has no room). Only the text output is parsed: the app does not
+ask `agy` for JSON.
 
 ## Locating CLIs
 

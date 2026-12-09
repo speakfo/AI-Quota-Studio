@@ -215,6 +215,12 @@ struct AntigravityQuotaCardView: View {
 
     private static let claudeGptColor = Color(red: 0.85, green: 0.65, blue: 0.95)
 
+    /// The widget has a fixed height: one model row per family, the most used
+    /// one. The menu lists them all.
+    private static func widgetModels(_ models: [ModelQuota]) -> [ModelQuota] {
+        models.max { $0.window.usedPercentage < $1.window.usedPercentage }.map { [$0] } ?? []
+    }
+
     private func modelGroups(_ snapshot: QuotaSnapshot?) -> [ModelGroup] {
         [
             ModelGroup(
@@ -222,14 +228,14 @@ struct AntigravityQuotaCardView: View {
                 color: .cyan,
                 fiveHour: snapshot?.fiveHour,
                 sevenDay: snapshot?.sevenDay,
-                models: snapshot?.modelQuotas(claudeGpt: false) ?? []
+                models: Self.widgetModels(snapshot?.modelQuotas(claudeGpt: false) ?? [])
             ),
             ModelGroup(
                 title: L10n.tr("Claude and GPT models"),
                 color: Self.claudeGptColor,
                 fiveHour: snapshot?.fiveHourClaudeGpt,
                 sevenDay: snapshot?.sevenDayClaudeGpt,
-                models: snapshot?.modelQuotas(claudeGpt: true) ?? []
+                models: Self.widgetModels(snapshot?.modelQuotas(claudeGpt: true) ?? [])
             )
         ]
     }

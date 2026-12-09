@@ -30,34 +30,10 @@ enum AntigravityCollector {
         return .success(snapshot)
     }
 
+    /// `agy -p /usage` prints a tab-separated table: family, window, remaining, reset time.
     static func parse(_ output: String) -> QuotaSnapshot? {
-        var text = output
-
-        // 1. Try to check if output is JSON or wrapped JSON
-        if let start = text.firstIndex(of: "{"),
-           let end = text.lastIndex(of: "}"),
-           start <= end {
-            let jsonSub = String(text[start...end])
-            if let data = jsonSub.data(using: .utf8),
-               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                // If agy returned structured json with command.data.groups
-                if let command = root["command"] as? [String: Any],
-                   let cmdData = command["data"] as? [String: Any],
-                   let groups = cmdData["groups"] as? [[String: Any]],
-                   let snapshot = parseJsonGroups(groups) {
-                    return snapshot
-                }
-
-                // If it returned { "response": "..." }
-                if let resp = root["response"] as? String {
-                    text = resp
-                }
-            }
-        }
-
-        // 2. Parse TSV lines
         var limits = Limits()
-        for line in text.components(separatedBy: .newlines) {
+        for line in output.components(separatedBy: .newlines) {
             let cols = line.components(separatedBy: "\t").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             guard cols.count >= 3 else { continue }
 
@@ -78,32 +54,7 @@ enum AntigravityCollector {
         return limits.snapshot
     }
 
-    private static func parseJsonGroups(_ groups: [[String: Any]]) -> QuotaSnapshot? {
-        var limits = Limits()
-
-        for group in groups {
-            guard let name = group["name"] as? String,
-                  let buckets = group["buckets"] as? [[String: Any]] else { continue }
-
-            for bucket in buckets {
-                guard let window = bucket["window"] as? String,
-                      let remainingFraction = bucket["remaining_fraction"] as? Double else { continue }
-
-                limits.add(
-                    family: name,
-                    window: window,
-                    QuotaWindow(
-                        usedPercentage: usedPercent(remainingFraction: remainingFraction),
-                        resetsAt: (bucket["reset_time"] as? String).flatMap { parseDate($0) }
-                    )
-                )
-            }
-        }
-
-        return limits.snapshot
-    }
-
-    // MARK: - Shared parsing rules
+    // MARK: - Parsing rules
 
     /// Family-wide limits ("Gemini Models" / "Weekly Limit Remaining") go to `windows`.
     /// Per-model limits ("Gemini 4 Argon" / "Gemini 4 Argon Weekly Limit") name the model
@@ -122,7 +73,7 @@ enum AntigravityCollector {
         }
 
         var snapshot: QuotaSnapshot? {
-            guard !windows.isEmpty else { return nil }
+            guard !windows.isEmpty || !models.isEmpty else { return nil }
             return QuotaSnapshot(
                 updatedAt: Date(),
                 source: "antigravity-usage",
