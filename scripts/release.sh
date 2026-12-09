@@ -36,7 +36,7 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 cd "$ROOT"
 
 SETTINGS="$(xcodebuild -project "$APP_NAME.xcodeproj" -scheme "$APP_NAME" -configuration Release \
-    -showBuildSettings 2>/dev/null)"
+    -derivedDataPath "$BUILD/DerivedData.noindex" -showBuildSettings 2>/dev/null)"
 setting() { awk -v k="$1" '$1 == k { print $3; exit }' <<< "$SETTINGS"; }
 
 VERSION="$(setting MARKETING_VERSION)"
