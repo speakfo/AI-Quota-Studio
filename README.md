@@ -20,7 +20,7 @@ that show 5-hour, weekly and monthly quota usage for **Claude Code**, **Antigrav
   of showing an empty card.
 - 🌐 **Languages:** English (default) and Russian, switchable in Settings.
 - ⚙️ **Settings:** refresh interval (1 minute to 1 hour) and launch at login.
-- 🎨 **Widget sizes:** Small and Medium (Antigravity also Large), dark and light appearance.
+- 🎨 **Widget sizes:** Small and Medium (Antigravity also Large), a dark card on any wallpaper.
 
 ---
 
@@ -43,7 +43,7 @@ so the cask removes the quarantine flag after install. Prefer to build it yourse
 - Installed and signed-in CLIs: `claude` (Claude Code), `agy` (Antigravity) and/or `codex`
   (Codex). The app finds them on its own — in the usual directories or via your login shell PATH
   (nvm installs work too).
-- Xcode 16+. No Apple Developer account is needed: the build is signed ad-hoc.
+- Xcode 26+ (macOS 26.5 SDK). No Apple Developer account is needed: the build is signed ad-hoc.
 
 ### 1. Configure (optional)
 Copy the template and put in your bundle ID prefix:
@@ -60,7 +60,7 @@ If you have an Apple Developer team, you can also enable team signing there: mac
 privacy permissions across rebuilds. `Config/Local.xcconfig` is ignored by git.
 
 ### 2. Build
-Open the project in Xcode 16+ and build the `AI Quota Studio` scheme, or run:
+Open the project in Xcode 26+ and build the `AI Quota Studio` scheme, or run:
 
 ```bash
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
