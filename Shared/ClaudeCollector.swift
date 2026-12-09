@@ -77,10 +77,10 @@ enum ClaudeCollector {
         }
 
         let sessionPattern = #"Current session:\s*(\d+(?:\.\d+)?)%\s*used(?:\s*·\s*resets\s+([A-Za-z]+\s+\d+\s+at\s+\d+(?::\d+)?(?:am|pm))\s*\(([^)]+)\))?"#
-        let weekPattern = #"Current week(?:\s*\([^)]*\))?:\s*(\d+(?:\.\d+)?)%\s*used(?:\s*·\s*resets\s+([A-Za-z]+\s+\d+\s+at\s+\d+(?::\d+)?(?:am|pm))\s*\(([^)]+)\))?"#
-        // "Current week (Fable)" is a single model's limit: the weekly window is
-        // the one for all models, whatever the order of the lines.
-        let allModelsWeekPattern = weekPattern.replacingOccurrences(of: #"(?:\s*\([^)]*\))?"#, with: #"(?:\s*\(all models\))?"#)
+        // Only "Current week:" or "Current week (all models):". A single model's
+        // limit, "Current week (Fable)", must not become the weekly window,
+        // whatever the order of the lines.
+        let weekPattern = #"Current week(?:\s*\(all models\))?:\s*(\d+(?:\.\d+)?)%\s*used(?:\s*·\s*resets\s+([A-Za-z]+\s+\d+\s+at\s+\d+(?::\d+)?(?:am|pm))\s*\(([^)]+)\))?"#
 
         var windows: [String: QuotaWindow] = [:]
 
@@ -94,7 +94,7 @@ enum ClaudeCollector {
             )
         }
 
-        if let mWeek = firstMatch(pattern: allModelsWeekPattern, in: text) ?? firstMatch(pattern: weekPattern, in: text),
+        if let mWeek = firstMatch(pattern: weekPattern, in: text),
            let usedStr = mWeek[1], let used = Double(usedStr) {
             let dateStr = mWeek.count > 2 ? mWeek[2] : nil
             let tzStr = mWeek.count > 3 ? mWeek[3] : nil
