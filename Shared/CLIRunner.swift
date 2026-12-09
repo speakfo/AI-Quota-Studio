@@ -233,9 +233,10 @@ enum CLIRunner {
             logger.warning("\(binary) exceeded \(timeout, format: .fixed(precision: 0)) s — killing it")
         }
         // A closed stdout usually means the process is exiting; give it a couple
-        // of seconds to finish on its own. Long-lived ones (isComplete) are killed at once.
+        // of seconds to finish on its own. Long-lived ones (isComplete) are killed
+        // at once, unless stdout closed before the answer came.
         var killedBySignal = false
-        if !timedOut && isComplete == nil {
+        if !timedOut && !output.isComplete {
             waitForExit(process, seconds: 2)
             // Crashed or killed from outside: its output is not an answer.
             killedBySignal = !process.isRunning && process.terminationReason == .uncaughtSignal
@@ -309,6 +310,13 @@ private final class OutputBuffer: @unchecked Sendable {
     private let lock = NSLock()
     private var buffer = Data()
     private var done = false
+    private var matched = false
+
+    /// The `isComplete` condition held, as opposed to stdout reaching EOF.
+    var isComplete: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return matched
+    }
 
     var data: Data {
         lock.lock(); defer { lock.unlock() }
@@ -321,6 +329,7 @@ private final class OutputBuffer: @unchecked Sendable {
         buffer.append(chunk)
         guard !done, let isComplete, isComplete(String(decoding: buffer, as: UTF8.self)) else { return false }
         done = true
+        matched = true
         return true
     }
 
