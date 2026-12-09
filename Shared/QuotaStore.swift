@@ -36,6 +36,12 @@ enum QuotaLoadResult {
         if case .stale = self { return true }
         return false
     }
+
+    /// The same snapshot judged at another moment: data goes stale over time.
+    func at(_ date: Date) -> QuotaLoadResult {
+        guard let snapshot else { return .missing }
+        return snapshot.age(now: date) > QuotaStore.staleThreshold ? .stale(snapshot) : .ok(snapshot)
+    }
 }
 
 enum QuotaStore {

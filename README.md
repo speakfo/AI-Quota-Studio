@@ -15,6 +15,7 @@ that show 5-hour, weekly and monthly quota usage for **Claude Code**, **Antigrav
   GPT); Codex windows are 5 hours and a week, or a month on the free plan.
 - 🕒 **Countdowns:** time until each window resets; widgets and the menu tick every minute and
   drop the bar to 0% once a window resets.
+- 🔄 **Refresh now:** a button in the menu polls every CLI right away, say after you sign in.
 - 🩺 **Clear errors:** if a CLI is missing, signed out or not responding, the menu and the widget say so instead
   of showing an empty card.
 - 🌐 **Languages:** English (default) and Russian, switchable in Settings.

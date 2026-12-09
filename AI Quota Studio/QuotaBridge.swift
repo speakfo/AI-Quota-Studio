@@ -17,19 +17,23 @@ extension Notification.Name {
     static let quotaDidUpdate = Notification.Name("AIQuotaDidUpdateNotification")
 }
 
+@Observable
 final class QuotaBridge {
     static let shared = QuotaBridge()
 
-    private var timer: Timer?
+    @ObservationIgnored private var timer: Timer?
     private let pollInterval: TimeInterval = 30
-    private var isCollecting = false
+    /// A poll is running; the menu spins its refresh button meanwhile.
+    private(set) var isCollecting = false
+    /// A forced poll was requested while another one was running.
+    @ObservationIgnored private var pendingForce = false
 
     /// No CLI runs before this moment: after wake-up the network needs time to
     /// come back, otherwise the CLI hits its request timeout.
-    private var notBefore = Date.distantPast
+    @ObservationIgnored private var notBefore = Date.distantPast
     private let wakeGracePeriod: TimeInterval = 20
 
-    private var lastFetch: [QuotaProvider: Date] = [:]
+    @ObservationIgnored private var lastFetch: [QuotaProvider: Date] = [:]
 
     func start() {
         observePowerEvents()
@@ -84,16 +88,15 @@ final class QuotaBridge {
     /// refresh interval, not the sleep rules.
     func runCollector(force: Bool = false) {
         guard canCollect() else { return }
-        guard !isCollecting else { return }
+        guard !isCollecting else {
+            // The running poll may skip providers that are not due yet.
+            if force { pendingForce = true }
+            return
+        }
         isCollecting = true
 
         DispatchQueue.global(qos: .utility).async { [weak self] in
             guard let self = self else { return }
-            defer {
-                DispatchQueue.main.async {
-                    self.isCollecting = false
-                }
-            }
 
             // Timer ticks drift by a fraction of a second; without slack a
             // 1-minute interval would wait for the next tick, 30 s later.
@@ -128,10 +131,16 @@ final class QuotaBridge {
                 didRun = true
             }
 
-            guard didRun else { return }
             DispatchQueue.main.async {
-                WidgetCenter.shared.reloadAllTimelines()
+                self.isCollecting = false
+                if didRun {
+                    WidgetCenter.shared.reloadAllTimelines()
+                }
                 NotificationCenter.default.post(name: .quotaDidUpdate, object: nil)
+                if self.pendingForce {
+                    self.pendingForce = false
+                    self.runCollector(force: true)
+                }
             }
         }
     }

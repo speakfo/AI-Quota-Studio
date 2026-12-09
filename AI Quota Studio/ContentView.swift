@@ -21,6 +21,7 @@ struct MenuBarContentView: View {
     @State private var antigravityError = QuotaStore.loadError(.antigravity)
     @State private var codex = QuotaStore.load(.codex)
     @State private var codexError = QuotaStore.loadError(.codex)
+    private let bridge = QuotaBridge.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -33,27 +34,16 @@ struct MenuBarContentView: View {
                 Text(verbatim: "AI Quota Studio")
                     .font(.headline)
                 Spacer()
+                RefreshButton(isCollecting: bridge.isCollecting) {
+                    bridge.runCollector(force: true)
+                }
             }
 
-            VStack(spacing: 8) {
-                if !Self.isAbsent(claude, claudeError) {
-                    MenuBarProviderCard(title: "Claude Code", result: claude, error: claudeError)
-                }
-                if !Self.isAbsent(antigravity, antigravityError) {
-                    MenuBarAntigravityCard(result: antigravity, error: antigravityError)
-                }
-                if !Self.isAbsent(codex, codexError) {
-                    // On the free plan Codex has only a monthly window.
-                    MenuBarProviderCard(title: "Codex", result: codex, error: codexError) { $0.codexRows }
-                }
-                if Self.isAbsent(claude, claudeError) && Self.isAbsent(antigravity, antigravityError)
-                    && Self.isAbsent(codex, codexError) {
-                    Label(L10n.tr("Neither claude, agy nor codex was found. Install at least one CLI and sign in to it."),
-                          systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption)
-                        .foregroundColor(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            // Ticks every minute: countdowns move and expired windows drop to 0%
+            // between polls. `now` is passed down explicitly, otherwise SwiftUI
+            // keeps the old body of a view whose other inputs did not change.
+            TimelineView(.everyMinute) { context in
+                cards(now: context.date)
             }
 
             Divider()
@@ -91,6 +81,29 @@ struct MenuBarContentView: View {
         }
     }
 
+    private func cards(now: Date) -> some View {
+        VStack(spacing: 8) {
+            if !Self.isAbsent(claude, claudeError) {
+                MenuBarProviderCard(title: "Claude Code", result: claude.at(now), error: claudeError, now: now)
+            }
+            if !Self.isAbsent(antigravity, antigravityError) {
+                MenuBarAntigravityCard(result: antigravity.at(now), error: antigravityError, now: now)
+            }
+            if !Self.isAbsent(codex, codexError) {
+                // On the free plan Codex has only a monthly window.
+                MenuBarProviderCard(title: "Codex", result: codex.at(now), error: codexError, now: now) { $0.codexRows }
+            }
+            if Self.isAbsent(claude, claudeError) && Self.isAbsent(antigravity, antigravityError)
+                && Self.isAbsent(codex, codexError) {
+                Label(L10n.tr("Neither claude, agy nor codex was found. Install at least one CLI and sign in to it."),
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundColor(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
     private func reload() {
         QuotaBridge.shared.runCollector()
         refreshState()
@@ -123,12 +136,13 @@ private struct MenuBarProviderCard: View {
     let title: String
     let result: QuotaLoadResult
     let error: CollectorError?
+    let now: Date
     /// Which windows to show. Defaults to 5 hours and week, even when empty.
     var rows: (QuotaSnapshot) -> [QuotaRow] = { $0.defaultRows }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            CardHeader(title: title, result: result)
+            CardHeader(title: title, result: result, now: now)
 
             if let snapshot = result.snapshot {
                 let items = rows(snapshot)
@@ -141,6 +155,7 @@ private struct MenuBarProviderCard: View {
                         QuotaMetricColumn(
                             label: items[index].title,
                             window: items[index].window,
+                            now: now,
                             missingNote: items[index].missingNote
                         )
                     }
@@ -162,12 +177,13 @@ private struct MenuBarProviderCard: View {
 private struct MenuBarAntigravityCard: View {
     let result: QuotaLoadResult
     let error: CollectorError?
+    let now: Date
 
     private static let claudeGptColor = Color(red: 0.85, green: 0.65, blue: 0.95)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            CardHeader(title: "Antigravity", result: result)
+            CardHeader(title: "Antigravity", result: result, now: now)
 
             if let snapshot = result.snapshot {
                 VStack(alignment: .leading, spacing: 8) {
@@ -176,7 +192,8 @@ private struct MenuBarAntigravityCard: View {
                         color: .cyan,
                         fiveHour: snapshot.fiveHour,
                         sevenDay: snapshot.sevenDay,
-                        models: snapshot.modelQuotas(claudeGpt: false)
+                        models: snapshot.modelQuotas(claudeGpt: false),
+                        now: now
                     )
 
                     if snapshot.hasClaudeGpt {
@@ -188,7 +205,8 @@ private struct MenuBarAntigravityCard: View {
                             color: Self.claudeGptColor,
                             fiveHour: snapshot.fiveHourClaudeGpt,
                             sevenDay: snapshot.sevenDayClaudeGpt,
-                            models: snapshot.modelQuotas(claudeGpt: true)
+                            models: snapshot.modelQuotas(claudeGpt: true),
+                            now: now
                         )
                     }
                 }
@@ -210,6 +228,7 @@ private struct MenuBarAntigravityCard: View {
         let sevenDay: QuotaWindow?
         /// Single-model limits ("Gemini 4 Argon"), one full-width line each.
         let models: [ModelQuota]
+        let now: Date
 
         var body: some View {
             VStack(alignment: .leading, spacing: 4) {
@@ -220,13 +239,13 @@ private struct MenuBarAntigravityCard: View {
                         .foregroundColor(color)
                 }
                 HStack(spacing: 12) {
-                    QuotaMetricColumn(label: L10n.tr("5 hours"), window: fiveHour)
+                    QuotaMetricColumn(label: L10n.tr("5 hours"), window: fiveHour, now: now)
                     Divider()
                         .frame(height: 28)
-                    QuotaMetricColumn(label: L10n.tr("7 days"), window: sevenDay)
+                    QuotaMetricColumn(label: L10n.tr("7 days"), window: sevenDay, now: now)
                 }
                 ForEach(models) { model in
-                    QuotaMetricColumn(label: model.title(compact: false), window: model.window)
+                    QuotaMetricColumn(label: model.title(compact: false), window: model.window, now: now)
                 }
             }
         }
@@ -235,9 +254,30 @@ private struct MenuBarAntigravityCard: View {
 
 // MARK: - Card building blocks
 
+/// Polls every CLI right away, ignoring the refresh interval: after signing in
+/// to a CLI nobody wants to wait for the next poll. Spins while a poll runs.
+private struct RefreshButton: View {
+    let isCollecting: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "arrow.clockwise")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(.secondary)
+                .symbolEffect(.rotate, isActive: isCollecting)
+        }
+        .buttonStyle(.plain)
+        .disabled(isCollecting)
+        .help(L10n.tr("Refresh now"))
+        .accessibilityLabel(L10n.tr("Refresh now"))
+    }
+}
+
 private struct CardHeader: View {
     let title: String
     let result: QuotaLoadResult
+    let now: Date
 
     var body: some View {
         HStack {
@@ -256,7 +296,7 @@ private struct CardHeader: View {
 
     private var subtitle: String {
         guard let snapshot = result.snapshot else { return L10n.tr("no data") }
-        let age = QuotaFormat.age(snapshot.age())
+        let age = QuotaFormat.age(snapshot.age(now: now))
         return result.isStale ? L10n.tr("stale · %@", age) : age
     }
 }
@@ -286,10 +326,11 @@ private struct CollectorErrorLabel: View {
 private struct QuotaMetricColumn: View {
     let label: String
     let window: QuotaWindow?
+    let now: Date
     var missingNote: String? = nil
 
     var body: some View {
-        let status = window?.status()
+        let status = window?.status(now: now)
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Text(label)
@@ -302,7 +343,7 @@ private struct QuotaMetricColumn: View {
                     .monospacedDigit()
                     .foregroundColor(status == nil ? .secondary : .primary)
             }
-            Text(status.map { QuotaFormat.countdown(to: $0.resetsAt) } ?? missingNote ?? "—")
+            Text(status.map { QuotaFormat.countdown(to: $0.resetsAt, now: now) } ?? missingNote ?? "—")
                 .font(.system(size: 10))
                 .foregroundColor(.secondary)
                 .lineLimit(1)
