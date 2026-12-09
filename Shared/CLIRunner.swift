@@ -64,11 +64,20 @@ enum CLIRunner {
 
     private static let lock = NSLock()
     private static var active: [Process] = []
+    /// Set between `suspend()` and `resume()`: no CLI may start.
+    private static var suspended = false
+    private static var suspendCount = 0
 
-    private static func register(_ process: Process) {
+    /// Launches the process unless CLIs are suspended, and registers it in the
+    /// same critical section, so `suspend()` cannot miss a process starting at
+    /// that very moment.
+    private static func launch(_ process: Process) throws -> Bool {
         lock.lock()
+        defer { lock.unlock() }
+        guard !suspended else { return false }
+        try process.run()
         active.append(process)
-        lock.unlock()
+        return true
     }
 
     private static func unregister(_ process: Process) {
@@ -77,18 +86,45 @@ enum CLIRunner {
         lock.unlock()
     }
 
-    /// Kills all running CLIs. Called before the system sleeps: a process that
-    /// survives sleep loses its connections and internal deadlines, after which
-    /// `agy` decides it is signed out.
-    static func terminateAll() {
+    /// How many times CLIs have been suspended. A poll compares it before and
+    /// after a run: a change means the run was cut short by sleep.
+    static var suspensionCount: Int {
+        lock.lock(); defer { lock.unlock() }
+        return suspendCount
+    }
+
+    /// Kills all running CLIs and blocks new ones until `resume()`. Called
+    /// before the system sleeps: a process that survives sleep loses its
+    /// connections and internal deadlines, after which `agy` decides it is
+    /// signed out.
+    static func suspend() {
         lock.lock()
+        suspended = true
+        suspendCount += 1
         let processes = active
         lock.unlock()
 
-        for process in processes where process.isRunning {
+        let running = processes.filter(\.isRunning)
+        for process in running {
             logger.notice("Killing CLI before system sleep: pid \(process.processIdentifier)")
             process.terminate()
         }
+        // The system grants sleep observers a few seconds; one is enough for a
+        // CLI to exit on SIGTERM, the rest get SIGKILL.
+        let deadline = Date().addingTimeInterval(1)
+        while running.contains(where: \.isRunning) && Date() < deadline {
+            usleep(50_000)
+        }
+        for process in running where process.isRunning {
+            stop(process, hard: true)
+        }
+    }
+
+    /// Allows CLIs to run again after wake-up.
+    static func resume() {
+        lock.lock()
+        suspended = false
+        lock.unlock()
     }
 
     // MARK: - Running
@@ -115,6 +151,11 @@ enum CLIRunner {
         until isComplete: ((String) -> Bool)? = nil
     ) -> String? {
         let home = FileManager.default.homeDirectoryForCurrentUser
+        // Without the stub a CLI could open a browser tab: better no data than that.
+        guard let shim = ensureShimDirectory() else {
+            logger.error("Not running \(binary): the open stub is missing")
+            return nil
+        }
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: binary)
@@ -122,7 +163,7 @@ enum CLIRunner {
         // Not the home directory: `claude` looks around its working directory, and
         // from `~` it touches ~/Documents, which pops up a privacy prompt.
         process.currentDirectoryURL = ensureWorkingDirectory()
-        process.environment = environment(home: home.path, binary: binary)
+        process.environment = environment(home: home.path, binary: binary, shim: shim)
 
         let stdin = input.map { _ in Pipe() }
         process.standardInput = stdin ?? FileHandle.nullDevice
@@ -143,14 +184,17 @@ enum CLIRunner {
         }
 
         do {
-            try process.run()
+            guard try launch(process) else {
+                stdout.fileHandleForReading.readabilityHandler = nil
+                logger.debug("Not running \(binary): CLIs are suspended for sleep")
+                return nil
+            }
         } catch {
             stdout.fileHandleForReading.readabilityHandler = nil
             logger.error("Failed to launch \(binary): \(error.localizedDescription)")
             return nil
         }
 
-        register(process)
         defer {
             unregister(process)
             stdout.fileHandleForReading.readabilityHandler = nil
@@ -195,15 +239,11 @@ enum CLIRunner {
         }
     }
 
-    private static func environment(home: String, binary: String) -> [String: String] {
+    private static func environment(home: String, binary: String, shim: URL) -> [String: String] {
         var env = ProcessInfo.processInfo.environment
-        let shimDir = ensureShimDirectory()
 
-        var parts: [String] = []
         // The stub goes first to shadow the system /usr/bin/open.
-        if let shim = shimDir?.path {
-            parts.append(shim)
-        }
+        var parts = [shim.path]
         // The CLI's own directory: npm installs via nvm keep node next to it,
         // and a `#!/usr/bin/env node` script cannot start without it.
         parts.append(URL(fileURLWithPath: binary).deletingLastPathComponent().path)
@@ -215,9 +255,7 @@ enum CLIRunner {
         env["PATH"] = parts.joined(separator: ":")
         env["HOME"] = home
         // Some CLIs open links via $BROWSER, bypassing `open`.
-        if let shim = shimDir?.appendingPathComponent("open").path {
-            env["BROWSER"] = shim
-        }
+        env["BROWSER"] = shim.appendingPathComponent("open").path
         return env
     }
 

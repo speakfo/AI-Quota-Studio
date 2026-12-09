@@ -163,8 +163,12 @@ Hence three rules in the code — do not remove them:
    sleeps: a hung process lived for tens of minutes instead of 30 seconds. On timeout — SIGTERM,
    then SIGKILL.
 3. **`QuotaBridge` is power-aware.** Polling happens only while the display is awake
-   (`CGDisplayIsAsleep`), running CLIs are killed on `NSWorkspace.willSleepNotification`, and
-   after wake-up there is a pause for the network to come back.
+   (`CGDisplayIsAsleep`). On `NSWorkspace.willSleepNotification` `CLIRunner.suspend()` kills
+   running CLIs and refuses to start new ones until wake-up; a poll that was cut short drops its
+   results instead of saving a bogus error. After wake-up no CLI starts for 20 seconds, user
+   actions included, so the network can come back.
+
+`CLIRunner` refuses to run a CLI when the `open` stub cannot be created.
 
 Diagnostics: `agy` logs are in `~/.gemini/antigravity-cli/log/`. The tell-tale chain is
 `keyringAuth: timed out after 10s` → `silent auth failed` → `triggering interactive OAuth` →

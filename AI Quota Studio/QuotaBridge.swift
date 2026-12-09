@@ -24,10 +24,9 @@ final class QuotaBridge {
     private let pollInterval: TimeInterval = 30
     private var isCollecting = false
 
-    /// The system is going to sleep — no CLI runs until it fully wakes up.
-    private var isSystemAsleep = false
-    /// Pause after wake-up: the network needs time to come back, otherwise
-    /// the CLI hits its request timeout.
+    /// No CLI runs before this moment: after wake-up the network needs time to
+    /// come back, otherwise the CLI hits its request timeout.
+    private var notBefore = Date.distantPast
     private let wakeGracePeriod: TimeInterval = 20
 
     private var lastFetch: [QuotaProvider: Date] = [:]
@@ -55,25 +54,25 @@ final class QuotaBridge {
     private func observePowerEvents() {
         let center = NSWorkspace.shared.notificationCenter
 
-        center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.isSystemAsleep = true
-            CLIRunner.terminateAll()
+        center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
+            CLIRunner.suspend()
         }
 
         center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self = self else { return }
-            self.isSystemAsleep = false
-            DispatchQueue.main.asyncAfter(deadline: .now() + self.wakeGracePeriod) { [weak self] in
+            // The regular timer checks the same moment, so it cannot slip in first.
+            self.notBefore = Date().addingTimeInterval(self.wakeGracePeriod)
+            CLIRunner.resume()
+            DispatchQueue.main.asyncAfter(deadline: .now() + self.wakeGracePeriod + 1) { [weak self] in
                 self?.runCollector()
             }
         }
     }
 
-    /// Whether a CLI may run now. `force` is only for user actions, when the
-    /// machine is certainly awake.
-    private func canCollect(force: Bool) -> Bool {
-        if force { return true }
-        if isSystemAsleep { return false }
+    /// Whether a CLI may run now. User actions are no exception: the display
+    /// is awake then anyway, and right after wake-up the network is not.
+    private func canCollect() -> Bool {
+        if Date() < notBefore { return false }
         if CGDisplayIsAsleep(CGMainDisplayID()) != 0 {
             logger.debug("Skipping poll: display is asleep")
             return false
@@ -81,9 +80,10 @@ final class QuotaBridge {
         return true
     }
 
-    /// Runs the due collectors on a background queue.
+    /// Runs the due collectors on a background queue. `force` ignores the
+    /// refresh interval, not the sleep rules.
     func runCollector(force: Bool = false) {
-        guard canCollect(force: force) else { return }
+        guard canCollect() else { return }
         guard !isCollecting else { return }
         isCollecting = true
 
@@ -98,12 +98,19 @@ final class QuotaBridge {
             let interval = Double(QuotaConfig.refreshIntervalSeconds)
             let now = Date()
 
+            // Sleep kills running CLIs and blocks new ones; a changed count means
+            // this poll was cut short and its failures are not real.
+            let suspensions = CLIRunner.suspensionCount
             var didRun = false
             for provider in QuotaProvider.allCases {
                 if !force, let last = self.lastFetch[provider], now.timeIntervalSince(last) < interval {
                     continue
                 }
                 let result = Self.fetch(provider)
+                guard CLIRunner.suspensionCount == suspensions else {
+                    logger.notice("Poll interrupted by sleep, \(provider.rawValue) result dropped")
+                    break
+                }
                 switch result {
                 case .success(let snapshot):
                     QuotaStore.save(snapshot, provider: provider)
