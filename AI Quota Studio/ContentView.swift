@@ -60,6 +60,7 @@ struct MenuBarContentView: View {
                         .font(.caption)
                 }
                 .buttonStyle(.plain)
+                .keyboardShortcut(",")
 
                 Spacer()
 
@@ -71,6 +72,7 @@ struct MenuBarContentView: View {
                         .foregroundColor(.secondary)
                 }
                 .buttonStyle(.plain)
+                .keyboardShortcut("q")
             }
         }
         .padding(14)
@@ -272,6 +274,7 @@ private struct RefreshButton: View {
                 .symbolEffect(.rotate, isActive: isCollecting)
         }
         .buttonStyle(.plain)
+        .keyboardShortcut("r")
         .disabled(isCollecting)
         .help(L10n.tr("Refresh now"))
         .accessibilityLabel(L10n.tr("Refresh now"))
@@ -354,6 +357,8 @@ private struct QuotaMetricColumn: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .opacity(status == nil && missingNote != nil ? 0.6 : 1)
+        // VoiceOver reads the title, usage and countdown as one line.
+        .accessibilityElement(children: .combine)
     }
 }
 

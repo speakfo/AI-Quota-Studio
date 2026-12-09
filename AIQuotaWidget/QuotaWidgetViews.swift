@@ -93,6 +93,8 @@ struct QuotaRowView: View {
                 .lineLimit(1)
         }
         .opacity(status == nil && missingNote != nil ? 0.55 : 1)
+        // VoiceOver reads the title, usage and footnote as one line.
+        .accessibilityElement(children: .combine)
     }
 
     private var footnote: String {
@@ -151,6 +153,7 @@ struct CompactQuotaRowView: View {
             }
             .frame(height: 3.5)
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
