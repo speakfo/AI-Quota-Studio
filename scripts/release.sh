@@ -20,12 +20,15 @@ usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; }
 
 # Anything but these two forms must not fall through to a real release.
 DRY_RUN=0
-case "$*" in
-    "") ;;
-    --dry-run) DRY_RUN=1 ;;
-    -h|--help) usage; exit 0 ;;
-    *) echo "error: unknown arguments: $*" >&2; usage >&2; exit 2 ;;
-esac
+if (( $# > 1 )); then
+    echo "error: too many arguments: $*" >&2; usage >&2; exit 2
+elif (( $# == 1 )); then
+    case "$1" in
+        --dry-run) DRY_RUN=1 ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "error: unknown argument: '$1'" >&2; usage >&2; exit 2 ;;
+    esac
+fi
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="$ROOT/build/release"
@@ -39,6 +42,11 @@ setting() { awk -v k="$1" '$1 == k { print $3; exit }' <<< "$SETTINGS"; }
 VERSION="$(setting MARKETING_VERSION)"
 BUNDLE_ID="$(setting PRODUCT_BUNDLE_IDENTIFIER)"
 MIN_MACOS="$(setting MACOSX_DEPLOYMENT_TARGET)"
+# xcodebuild may print an error and still exit 0: never build "v" with an empty version.
+if [[ -z "$VERSION" || -z "$BUNDLE_ID" || -z "$MIN_MACOS" ]]; then
+    echo "error: could not read build settings; run: xcodebuild -showBuildSettings" >&2
+    exit 1
+fi
 TAG="v$VERSION"
 ZIP="AI-Quota-Studio-$VERSION.zip"
 
@@ -135,6 +143,8 @@ if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
     # Left by a failed run: the new build has a different checksum, and the
     # cask below is made for it.
     gh release upload "$TAG" "$BUILD/$ZIP" --repo "$REPO" --clobber
+    # An interrupted create may leave a draft, whose download URL the cask cannot use.
+    gh release edit "$TAG" --repo "$REPO" --draft=false >/dev/null
 else
     gh release create "$TAG" "$BUILD/$ZIP" --repo "$REPO" --title "$APP_NAME $VERSION" \
         --notes "Install: \`brew tap ${TAP_REPO%%/*}/${TAP_REPO#*/homebrew-} && brew install --cask $CASK\`"
