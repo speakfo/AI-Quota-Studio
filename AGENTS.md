@@ -73,7 +73,7 @@ The project uses Xcode 16 synchronized groups (`PBXFileSystemSynchronizedRootGro
 
 ```
 AI Quota Studio (QuotaBridge, background timer with a configurable interval)
-  ├─ ClaudeCollector ──→ `claude -p /usage --output-format json`
+  ├─ ClaudeCollector ──→ `claude --safe-mode --no-session-persistence -p /usage --output-format json`
   ├─ AntigravityCollector ──→ `agy --print-timeout 30s -p /usage`
   ├─ CodexCollector ──→ `codex app-server`, JSON-RPC `account/rateLimits/read`
   │    └─ all locate the CLI via CLILocator and run it via CLIRunner
@@ -141,6 +141,10 @@ privacy permissions to the binary hash and asks again after every rebuild.
 - Do not put `DEVELOPMENT_TEAM`, `CODE_SIGN_STYLE` or bundle IDs back into target settings: they
   would override the xcconfig.
 - Deployment target is macOS 26.5.
+
+`claude` runs with `--safe-mode` (no hooks, MCP servers or other customizations of the user) and
+`--no-session-persistence` (no session `.jsonl` per poll). An older `claude` that does not know
+these flags prints nothing, and the collector retries without them.
 
 CLIs run with an empty temporary directory as their working directory, not `~`.
 `claude` still touches `~/Documents` on start (most likely checking project paths from

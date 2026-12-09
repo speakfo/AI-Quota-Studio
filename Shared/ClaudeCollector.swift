@@ -17,11 +17,20 @@ enum ClaudeCollector {
         }
         logger.debug("Running claude at \(binary)")
 
-        guard let rawString = CLIRunner.run(
+        let usage = ["-p", "/usage", "--output-format", "json"]
+        // A background poll must not run the user's hooks and MCP servers
+        // (--safe-mode) or leave a session file behind every few minutes.
+        var output = CLIRunner.run(
             binary: binary,
-            arguments: ["-p", "/usage", "--output-format", "json"],
+            arguments: ["--safe-mode", "--no-session-persistence"] + usage,
             timeout: timeout
-        ) else {
+        )
+        // An older claude rejects unknown flags with empty stdout.
+        if output?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true {
+            logger.notice("claude printed nothing with --safe-mode, retrying without it")
+            output = CLIRunner.run(binary: binary, arguments: usage, timeout: timeout)
+        }
+        guard let rawString = output else {
             return .failure(.noResponse("claude"))
         }
         guard let snapshot = parse(rawString) else {
