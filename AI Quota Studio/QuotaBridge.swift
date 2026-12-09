@@ -95,7 +95,9 @@ final class QuotaBridge {
                 }
             }
 
-            let interval = Double(QuotaConfig.refreshIntervalSeconds)
+            // Timer ticks drift by a fraction of a second; without slack a
+            // 1-minute interval would wait for the next tick, 30 s later.
+            let interval = Double(QuotaConfig.refreshIntervalSeconds) - 5
             let now = Date()
 
             // Sleep kills running CLIs and blocks new ones; a changed count means
@@ -121,7 +123,8 @@ final class QuotaBridge {
                 }
                 // Failures wait for the interval too: otherwise a missing CLI would
                 // spawn a login shell, and a broken agy its OAuth, every 30 seconds.
-                self.lastFetch[provider] = Date()
+                // Counted from the start of the poll, so all providers stay due together.
+                self.lastFetch[provider] = now
                 didRun = true
             }
 
