@@ -80,9 +80,11 @@ final class QuotaBridge {
         }
         // didWake may never come if sleep was cancelled after willSleep. The
         // display is awake (DarkWake keeps it asleep), so the system is too.
+        // After a long sleep the timer may also get here before didWake does,
+        // so the network gets the same pause.
         if let since = CLIRunner.suspendedSince, Date().timeIntervalSince(since) > 60 {
             logger.notice("No wake-up notification after sleep: resuming CLIs")
-            CLIRunner.resume(notBefore: Date())
+            CLIRunner.resume(notBefore: Date().addingTimeInterval(wakeGracePeriod))
         }
         // Suspended right now (willSleep came, the display is still on) or in
         // the pause after wake-up: a poll would only collect refusals.
@@ -105,6 +107,10 @@ final class QuotaBridge {
 
         DispatchQueue.global(qos: .utility).async { [weak self] in
             guard let self = self else { return }
+            // Asked for by the user (or a settings change): they may have just
+            // installed a CLI. Here rather than on the press, so a lookup that
+            // was running then cannot put the old miss back.
+            if force { CLILocator.forgetMisses() }
 
             // Timer ticks drift by a fraction of a second; without slack a
             // 1-minute interval would wait for the next tick, 30 s later.

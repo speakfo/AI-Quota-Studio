@@ -129,7 +129,7 @@ A menu bar app starts with a trimmed PATH, so `CLILocator` first checks the usua
 (`~/.local/bin`, `~/.claude/local`, Homebrew, `/usr/local/bin`, `~/.npm-global/bin`, volta, bun),
 then asks an interactive login shell (`$SHELL -l -i -c 'whence -p … || type -P …'`) — that is
 how nvm installs are found. The path is cached. A CLI the login shell does not know is asked about
-again only after an hour or a press of the refresh button: the shell runs the user's rc files, and
+again only after an hour or a forced poll (the refresh button): the shell runs the user's rc files, and
 a user with one CLI out of three would get two of them per poll. `CLIRunner` adds the binary's directory to PATH,
 otherwise an npm script with `#!/usr/bin/env node` cannot find node.
 

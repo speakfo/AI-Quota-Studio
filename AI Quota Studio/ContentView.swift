@@ -38,7 +38,6 @@ struct MenuBarContentView: View {
                     .font(.headline)
                 Spacer()
                 RefreshButton(isCollecting: bridge.isCollecting) {
-                    CLILocator.forgetMisses()
                     bridge.runCollector(force: true)
                 }
             }
