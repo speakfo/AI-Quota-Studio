@@ -6,6 +6,9 @@
 //
 
 import Foundation
+import os
+
+private let logger = Logger(subsystem: "AIQuotaStudio", category: "QuotaStore")
 
 enum QuotaProvider: String, CaseIterable {
     case claude
@@ -78,7 +81,10 @@ enum QuotaStore {
         return snapshot.age(now: now) > staleThreshold ? .stale(snapshot) : .ok(snapshot)
     }
 
-    static func save(_ snapshot: QuotaSnapshot, provider: QuotaProvider) {
+    /// false — the file could not be written (disk full, permissions) and
+    /// still holds the previous snapshot.
+    @discardableResult
+    static func save(_ snapshot: QuotaSnapshot, provider: QuotaProvider) -> Bool {
         write(snapshot, to: provider.fileName)
     }
 
@@ -97,15 +103,21 @@ enum QuotaStore {
         return try? JSONDecoder().decode(CollectorError.self, from: data)
     }
 
-    private static func write<T: Encodable>(_ value: T, to fileName: String) {
-        guard let directory else { return }
+    @discardableResult
+    private static func write<T: Encodable>(_ value: T, to fileName: String) -> Bool {
+        guard let directory else { return false }
 
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .secondsSince1970
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(value) else { return }
-
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try? data.write(to: directory.appendingPathComponent(fileName), options: .atomic)
+        do {
+            let data = try encoder.encode(value)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: directory.appendingPathComponent(fileName), options: .atomic)
+            return true
+        } catch {
+            logger.error("Failed to write \(fileName): \(error.localizedDescription)")
+            return false
+        }
     }
 }

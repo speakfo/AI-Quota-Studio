@@ -118,8 +118,11 @@ final class QuotaBridge {
                 }
                 switch result {
                 case .success(let snapshot):
-                    QuotaStore.save(snapshot, provider: provider)
-                    QuotaStore.saveError(nil, provider: provider)
+                    // If the snapshot was not written, the old error still explains
+                    // why the data is not getting fresher.
+                    if QuotaStore.save(snapshot, provider: provider) {
+                        QuotaStore.saveError(nil, provider: provider)
+                    }
                 case .failure(let error):
                     logger.error("\(provider.rawValue): \(error.message)")
                     QuotaStore.saveError(error, provider: provider)
