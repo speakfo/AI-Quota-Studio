@@ -148,8 +148,8 @@ privacy permissions to the binary hash and asks again after every rebuild.
 - Deployment target is macOS 26.5.
 
 `claude` runs with `--safe-mode` (no hooks, MCP servers or other customizations of the user) and
-`--no-session-persistence` (no session `.jsonl` per poll). An older `claude` that does not know
-these flags prints nothing, and the collector retries without them.
+`--no-session-persistence` (no session `.jsonl` per poll). Whether this `claude` knows them is
+asked once per installed version via `claude --help`; an older one is polled without them.
 
 CLIs run with an empty temporary directory as their working directory, not `~`.
 `claude` still touches `~/Documents` on start (most likely checking project paths from

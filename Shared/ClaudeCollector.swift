@@ -17,26 +17,48 @@ enum ClaudeCollector {
         }
         logger.debug("Running claude at \(binary)")
 
-        let usage = ["-p", "/usage", "--output-format", "json"]
         // A background poll must not run the user's hooks and MCP servers
         // (--safe-mode) or leave a session file behind every few minutes.
-        var output = CLIRunner.run(
+        // An older claude would reject these flags, so they go only if it has them.
+        let quiet = supportsQuietFlags(binary) ? ["--safe-mode", "--no-session-persistence"] : []
+        guard let rawString = CLIRunner.run(
             binary: binary,
-            arguments: ["--safe-mode", "--no-session-persistence"] + usage,
+            arguments: quiet + ["-p", "/usage", "--output-format", "json"],
             timeout: timeout
-        )
-        // An older claude rejects unknown flags with empty stdout.
-        if output?.isBlank == true {
-            logger.notice("claude printed nothing with --safe-mode, retrying without it")
-            output = CLIRunner.run(binary: binary, arguments: usage, timeout: timeout)
-        }
-        guard let rawString = output, !rawString.isBlank else {
+        ), !rawString.isBlank else {
             return .failure(.noResponse("claude"))
         }
         guard let snapshot = parse(rawString) else {
             return .failure(.unparsable("claude"))
         }
         return .success(snapshot)
+    }
+
+    private static let lock = NSLock()
+    /// Per resolved binary path: an update installs a new version under a new
+    /// path, so the answer is cached for the life of the app.
+    private static var quietFlagSupport: [String: Bool] = [:]
+
+    /// Whether this claude knows --safe-mode and --no-session-persistence.
+    /// `--help` answers in a fraction of a second, without network or hooks.
+    private static func supportsQuietFlags(_ binary: String) -> Bool {
+        let key = URL(fileURLWithPath: binary).resolvingSymlinksInPath().path
+        lock.lock()
+        let cached = quietFlagSupport[key]
+        lock.unlock()
+        if let cached { return cached }
+
+        guard let help = CLIRunner.run(binary: binary, arguments: ["--help"], timeout: 10) else {
+            return false  // not cached: may be a timeout or sleep, ask again next time
+        }
+        let supported = help.contains("--safe-mode") && help.contains("--no-session-persistence")
+        if !supported {
+            logger.notice("claude at \(key) has no --safe-mode: polling it as a full session")
+        }
+        lock.lock()
+        quietFlagSupport[key] = supported
+        lock.unlock()
+        return supported
     }
 
     static func parse(_ output: String) -> QuotaSnapshot? {
