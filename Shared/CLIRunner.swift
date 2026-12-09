@@ -128,8 +128,10 @@ enum CLIRunner {
         }
         // The system grants sleep observers a few seconds; one is enough for a
         // CLI to exit on SIGTERM, the rest get SIGKILL.
+        // Waits for whole groups: the CLI may be gone while a descendant still runs.
+        let groupAlive = { (process: Process) in kill(-process.processIdentifier, 0) == 0 }
         let deadline = Date().addingTimeInterval(1)
-        while processes.contains(where: \.isRunning) && Date() < deadline {
+        while processes.contains(where: groupAlive) && Date() < deadline {
             usleep(50_000)
         }
         for process in processes {
