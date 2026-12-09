@@ -56,6 +56,9 @@ enum ClaudeCollector {
 
         let sessionPattern = #"Current session:\s*(\d+(?:\.\d+)?)%\s*used(?:\s*·\s*resets\s+([A-Za-z]+\s+\d+\s+at\s+\d+(?::\d+)?(?:am|pm))\s*\(([^)]+)\))?"#
         let weekPattern = #"Current week(?:\s*\([^)]*\))?:\s*(\d+(?:\.\d+)?)%\s*used(?:\s*·\s*resets\s+([A-Za-z]+\s+\d+\s+at\s+\d+(?::\d+)?(?:am|pm))\s*\(([^)]+)\))?"#
+        // "Current week (Fable)" is a single model's limit: the weekly window is
+        // the one for all models, whatever the order of the lines.
+        let allModelsWeekPattern = weekPattern.replacingOccurrences(of: #"(?:\s*\([^)]*\))?"#, with: #"(?:\s*\(all models\))?"#)
 
         var windows: [String: QuotaWindow] = [:]
 
@@ -69,7 +72,7 @@ enum ClaudeCollector {
             )
         }
 
-        if let mWeek = firstMatch(pattern: weekPattern, in: text),
+        if let mWeek = firstMatch(pattern: allModelsWeekPattern, in: text) ?? firstMatch(pattern: weekPattern, in: text),
            let usedStr = mWeek[1], let used = Double(usedStr) {
             let dateStr = mWeek.count > 2 ? mWeek[2] : nil
             let tzStr = mWeek.count > 3 ? mWeek[3] : nil
@@ -83,7 +86,7 @@ enum ClaudeCollector {
         return QuotaSnapshot(updatedAt: Date(), source: "claude-usage", windows: windows)
     }
 
-    static func parseDate(dateStr: String?, tzStr: String?) -> Date? {
+    static func parseDate(dateStr: String?, tzStr: String?, now: Date = Date()) -> Date? {
         guard let dateStr = dateStr, let tzStr = tzStr,
               let tz = TimeZone(identifier: tzStr) ?? TimeZone(abbreviation: tzStr) else { return nil }
 
@@ -95,46 +98,28 @@ enum ClaudeCollector {
             clean = regex.stringByReplacingMatches(in: clean, range: range, withTemplate: "$1:00$2")
         }
 
-        let now = Date()
-        let calendar = Calendar.current
+        // Gregorian whatever the system calendar is: with a Buddhist one the
+        // year would be 2569 and the reset five centuries away.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = tz
         let year = calendar.component(.year, from: now)
-        let fullStr = "\(clean) \(year)"
-        // The output has no year. A date far in the past means the reset is in
-        // the next year (December now, "Jan 3" parsed); a recently passed one
-        // stays as is, so the window shows as reset instead of a year away.
-        let yearRolloverThreshold: TimeInterval = 180 * 24 * 60 * 60
 
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = calendar
         formatter.timeZone = tz
 
-        // Try standard format with minutes (e.g. "Aug 28 1:39pm 2026")
-        formatter.dateFormat = "MMM d h:mma yyyy"
-        if var date = formatter.date(from: fullStr) {
-            if now.timeIntervalSince(date) > yearRolloverThreshold {
-                if let nextYear = calendar.date(byAdding: .year, value: 1, to: date) {
-                    date = nextYear
-                }
-            }
-            return date
-        }
-
-        // Fallback format with spaces or without minutes
-        let fallbackFormats = [
-            "MMM d h:mm a yyyy",
-            "MMM d ha yyyy",
-            "MMM d h a yyyy"
-        ]
-        for fmt in fallbackFormats {
-            formatter.dateFormat = fmt
-            if var date = formatter.date(from: fullStr) {
-                if now.timeIntervalSince(date) > yearRolloverThreshold {
-                    if let nextYear = calendar.date(byAdding: .year, value: 1, to: date) {
-                        date = nextYear
-                    }
-                }
-                return date
-            }
+        // Standard format with minutes (e.g. "Aug 28 1:39pm 2026"), then variants
+        // with spaces or without minutes.
+        let formats = ["MMM d h:mma yyyy", "MMM d h:mm a yyyy", "MMM d ha yyyy", "MMM d h a yyyy"]
+        for format in formats {
+            formatter.dateFormat = format
+            guard let date = formatter.date(from: "\(clean) \(year)") else { continue }
+            // The output has no year. Windows last a week at most, so the
+            // reset is the candidate closest to now: "Jan 3" seen in December
+            // is next year, "Dec 31 11:55pm" seen at 00:05 on Jan 1 is last year.
+            let candidates = [-1, 0, 1].compactMap { calendar.date(byAdding: .year, value: $0, to: date) }
+            return candidates.min { abs($0.timeIntervalSince(now)) < abs($1.timeIntervalSince(now)) }
         }
 
         return nil
