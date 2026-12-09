@@ -261,7 +261,8 @@ private struct MenuBarAntigravityCard: View {
 // MARK: - Card building blocks
 
 /// Polls every CLI right away, ignoring the refresh interval: after signing in
-/// to a CLI nobody wants to wait for the next poll. Spins while a poll runs.
+/// to a CLI nobody wants to wait for the next poll. Spins while a poll runs;
+/// a press meanwhile queues a forced poll right after it.
 private struct RefreshButton: View {
     let isCollecting: Bool
     let action: () -> Void
@@ -275,7 +276,6 @@ private struct RefreshButton: View {
         }
         .buttonStyle(.plain)
         .keyboardShortcut("r")
-        .disabled(isCollecting)
         .help(L10n.tr("Refresh now"))
         .accessibilityLabel(L10n.tr("Refresh now"))
     }
@@ -446,6 +446,10 @@ struct SettingsView: View {
         .navigationTitle(L10n.tr("AI Quota Studio Settings"))
         .onAppear {
             refreshInterval = QuotaConfig.refreshIntervalMinutes
+            syncLoginItemStatus()
+        }
+        // Back from System Settings, where the login item may have been allowed.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             syncLoginItemStatus()
         }
     }
