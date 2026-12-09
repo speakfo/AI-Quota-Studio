@@ -66,7 +66,7 @@ enum CLIRunner {
     private static let lock = NSLock()
     private static var active: [Process] = []
     /// Set between `suspend()` and `resume()`: no CLI may start.
-    private static var suspended = false
+    private static var suspendedAt: Date?
     private static var suspendCount = 0
 
     /// Launches the process unless CLIs are suspended, and registers it in the
@@ -75,7 +75,7 @@ enum CLIRunner {
     private static func launch(_ process: Process) throws -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        guard !suspended else { return false }
+        guard suspendedAt == nil else { return false }
         try process.run()
         active.append(process)
         return true
@@ -94,13 +94,19 @@ enum CLIRunner {
         return suspendCount
     }
 
+    /// When CLIs were suspended; nil — they may run.
+    static var suspendedSince: Date? {
+        lock.lock(); defer { lock.unlock() }
+        return suspendedAt
+    }
+
     /// Kills all running CLIs and blocks new ones until `resume()`. Called
     /// before the system sleeps: a process that survives sleep loses its
     /// connections and internal deadlines, after which `agy` decides it is
     /// signed out.
     static func suspend() {
         lock.lock()
-        suspended = true
+        suspendedAt = Date()
         suspendCount += 1
         let processes = active
         lock.unlock()
@@ -124,7 +130,7 @@ enum CLIRunner {
     /// Allows CLIs to run again after wake-up.
     static func resume() {
         lock.lock()
-        suspended = false
+        suspendedAt = nil
         lock.unlock()
     }
 

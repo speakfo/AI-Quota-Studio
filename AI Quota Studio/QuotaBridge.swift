@@ -81,6 +81,12 @@ final class QuotaBridge {
             logger.debug("Skipping poll: display is asleep")
             return false
         }
+        // didWake may never come if sleep was cancelled after willSleep. The
+        // display is awake (DarkWake keeps it asleep), so the system is too.
+        if let since = CLIRunner.suspendedSince, Date().timeIntervalSince(since) > 60 {
+            logger.notice("No wake-up notification after sleep: resuming CLIs")
+            CLIRunner.resume()
+        }
         return true
     }
 
