@@ -175,7 +175,8 @@ Hence three rules in the code — do not remove them:
    (`CGDisplayIsAsleep`). On `NSWorkspace.willSleepNotification` `CLIRunner.suspend()` kills
    running CLIs and refuses to start new ones until wake-up; a poll that was cut short drops its
    results instead of saving a bogus error. After wake-up no CLI starts for 20 seconds, user
-   actions included, so the network can come back.
+   actions included, so the network can come back; `CLIRunner` enforces both at launch, so a
+   poll that began before sleep cannot slip through.
 
 `CLIRunner` refuses to run a CLI when the `open` stub cannot be created.
 

@@ -68,14 +68,17 @@ enum CLIRunner {
     /// Set between `suspend()` and `resume()`: no CLI may start.
     private static var suspendedAt: Date?
     private static var suspendCount = 0
+    /// After wake-up no CLI starts before this moment, so the network can come back.
+    private static var notBefore = Date.distantPast
 
-    /// Launches the process unless CLIs are suspended, and registers it in the
+    /// Launches the process unless CLIs are blocked, and registers it in the
     /// same critical section, so `suspend()` cannot miss a process starting at
-    /// that very moment.
+    /// that very moment. Checked here rather than by the caller: a poll that
+    /// began before sleep must not start its next CLI right after wake-up.
     private static func launch(_ process: Process) throws -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        guard suspendedAt == nil else { return false }
+        guard suspendedAt == nil, Date() >= notBefore else { return false }
         try process.run()
         active.append(process)
         return true
@@ -94,10 +97,16 @@ enum CLIRunner {
         return suspendCount
     }
 
-    /// When CLIs were suspended; nil — they may run.
+    /// When CLIs were suspended; nil — not suspended.
     static var suspendedSince: Date? {
         lock.lock(); defer { lock.unlock() }
         return suspendedAt
+    }
+
+    /// Whether a CLI may start now: not suspended and past the wake-up pause.
+    static var mayRun: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return suspendedAt == nil && Date() >= notBefore
     }
 
     /// Kills all running CLIs and blocks new ones until `resume()`. Called
@@ -111,26 +120,28 @@ enum CLIRunner {
         let processes = active
         lock.unlock()
 
-        let running = processes.filter(\.isRunning)
-        for process in running {
+        // Every registered run is still waiting for its output, even if the CLI
+        // itself has exited: a descendant may hold stdout, so the whole group goes.
+        for process in processes {
             logger.notice("Killing CLI before system sleep: pid \(process.processIdentifier)")
             signalGroup(of: process, SIGTERM)
         }
         // The system grants sleep observers a few seconds; one is enough for a
         // CLI to exit on SIGTERM, the rest get SIGKILL.
         let deadline = Date().addingTimeInterval(1)
-        while running.contains(where: \.isRunning) && Date() < deadline {
+        while processes.contains(where: \.isRunning) && Date() < deadline {
             usleep(50_000)
         }
-        for process in running {
+        for process in processes {
             signalGroup(of: process, SIGKILL)
         }
     }
 
-    /// Allows CLIs to run again after wake-up.
-    static func resume() {
+    /// Allows CLIs to run again from `notBefore` on.
+    static func resume(notBefore date: Date) {
         lock.lock()
         suspendedAt = nil
+        notBefore = date
         lock.unlock()
     }
 
