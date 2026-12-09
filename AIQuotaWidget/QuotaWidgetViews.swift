@@ -357,7 +357,7 @@ struct MissingDataView: View {
         case .notInstalled:
             return compact ? L10n.tr("Install the CLI") : L10n.tr("Install the CLI and sign in — AI Quota Studio will find it on its own.")
         case .unparsable(let cli):
-            return compact ? L10n.tr("Sign in") : L10n.tr("Run %@ in Terminal and sign in.", cli)
+            return compact ? L10n.tr("Check sign-in") : L10n.tr("Run %@ in Terminal and check that you are signed in.", cli)
         case .noResponse:
             return compact ? L10n.tr("Will retry later") : L10n.tr("AI Quota Studio will retry on the next poll.")
         case nil:

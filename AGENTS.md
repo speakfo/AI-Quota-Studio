@@ -92,7 +92,7 @@ there; the sandboxed widget reads it through the
 is the widget's container. Do not go back to an App Group: on macOS 15+ the group container is
 only accessible when the group ID is prefixed with the app's Team ID, and an ad-hoc signed build
 has none — the system silently denies access and both the menu and the widget show "No data".
-Both the menu and the widget read the error file: the widget shows the reason ("agy not found", "sign in to agy")
+Both the menu and the widget read the error file: the widget shows the reason ("agy not found", "no quotas from agy")
 instead of "No data" or "data is stale". If a CLI is not found and there has never been data
 for it, its card is hidden from the menu. A failed attempt also waits for the interval, so a
 broken CLI is not hammered every 30 seconds.

@@ -26,11 +26,11 @@ enum ClaudeCollector {
             timeout: timeout
         )
         // An older claude rejects unknown flags with empty stdout.
-        if output?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true {
+        if output?.isBlank == true {
             logger.notice("claude printed nothing with --safe-mode, retrying without it")
             output = CLIRunner.run(binary: binary, arguments: usage, timeout: timeout)
         }
-        guard let rawString = output else {
+        guard let rawString = output, !rawString.isBlank else {
             return .failure(.noResponse("claude"))
         }
         guard let snapshot = parse(rawString) else {

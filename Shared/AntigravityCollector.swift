@@ -21,7 +21,7 @@ enum AntigravityCollector {
             binary: binary,
             arguments: ["--print-timeout", "30s", "-p", "/usage"],
             timeout: timeout
-        ) else {
+        ), !rawString.isBlank else {
             return .failure(.noResponse("agy"))
         }
         guard let snapshot = parse(rawString) else {

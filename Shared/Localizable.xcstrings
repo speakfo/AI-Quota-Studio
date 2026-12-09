@@ -1,23 +1,6 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "%@ did not respond in time": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ did not respond in time"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ не ответил вовремя"
-          }
-        }
-      }
-    },
     "%@ not found": {
       "extractionState": "manual",
       "localizations": {
@@ -65,23 +48,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ не отвечает"
-          }
-        }
-      }
-    },
-    "%@ returned no quotas — sign in to %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ returned no quotas — sign in to %2$@"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ не вернул квоты — выполните вход в %2$@"
           }
         }
       }
@@ -800,23 +766,6 @@
         }
       }
     },
-    "Run %@ in Terminal and sign in.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Run %@ in Terminal and sign in."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Запустите %@ в Терминале и выполните вход."
-          }
-        }
-      }
-    },
     "Settings…": {
       "extractionState": "manual",
       "localizations": {
@@ -830,23 +779,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Настройки…"
-          }
-        }
-      }
-    },
-    "Sign in": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign in"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Выполните вход"
           }
         }
       }
@@ -1038,23 +970,6 @@
         }
       }
     },
-    "sign in to %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "sign in to %@"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "нужен вход в %@"
-          }
-        }
-      }
-    },
     "stale": {
       "extractionState": "manual",
       "localizations": {
@@ -1204,6 +1119,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@, неделя"
+          }
+        }
+      }
+    },
+    "%@ did not respond": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ did not respond"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не ответил"
+          }
+        }
+      }
+    },
+    "%@ returned no quotas — check the network and that you are signed in": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ returned no quotas — check the network and that you are signed in"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не вернул квоты — проверьте сеть и вход в CLI"
+          }
+        }
+      }
+    },
+    "no quotas from %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no quotas from %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "нет квот от %@"
+          }
+        }
+      }
+    },
+    "Check sign-in": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check sign-in"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте вход"
+          }
+        }
+      }
+    },
+    "Run %@ in Terminal and check that you are signed in.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run %@ in Terminal and check that you are signed in."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустите %@ в Терминале и проверьте, что вход выполнен."
           }
         }
       }

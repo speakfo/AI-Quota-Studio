@@ -38,7 +38,7 @@ enum CodexCollector {
             input: requests.joined(separator: "\n") + "\n",
             timeout: timeout,
             until: { response(in: $0) != nil }
-        ) else {
+        ), !output.isBlank else {
             return .failure(.noResponse("codex"))
         }
         guard let snapshot = parse(output) else {

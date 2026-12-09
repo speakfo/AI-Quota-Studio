@@ -137,7 +137,9 @@ enum CLIRunner {
         return url
     }
 
-    /// Runs a CLI and returns its stdout.
+    /// Runs a CLI and returns its stdout, whatever the exit status: a CLI may
+    /// print the answer and still exit non-zero. nil — it did not start,
+    /// timed out or was killed by a signal.
     /// - Parameters:
     ///   - input: what to write to stdin. stdin stays open until the end — servers
     ///     like `codex app-server` exit on EOF before they get to answer.
@@ -215,8 +217,11 @@ enum CLIRunner {
         }
         // A closed stdout usually means the process is exiting; give it a couple
         // of seconds to finish on its own. Long-lived ones (isComplete) are killed at once.
+        var killedBySignal = false
         if !timedOut && isComplete == nil {
             waitForExit(process, seconds: 2)
+            // Crashed or killed from outside: its output is not an answer.
+            killedBySignal = !process.isRunning && process.terminationReason == .uncaughtSignal
         }
         // After a timeout the CLI itself may be gone while a descendant still
         // holds stdout open, so the group is killed either way.
@@ -224,6 +229,10 @@ enum CLIRunner {
             terminate(process, binary: binary)
         }
         if timedOut { return nil }
+        if killedBySignal {
+            logger.warning("\(binary) was killed by a signal")
+            return nil
+        }
 
         guard let text = String(data: output.data, encoding: .utf8) else {
             logger.error("Could not decode \(binary) stdout as UTF-8")
@@ -307,6 +316,11 @@ private final class OutputBuffer: @unchecked Sendable {
     }
 }
 
+extension String {
+    /// Empty or whitespace only: a CLI that printed nothing did not answer.
+    var isBlank: Bool { trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
 // MARK: - Collector errors
 
 /// Why a collector returned no data — shown in the menu and the widget
@@ -314,17 +328,18 @@ private final class OutputBuffer: @unchecked Sendable {
 enum CollectorError: Error, Equatable, Codable {
     /// The CLI was found neither in the usual directories nor in the login shell PATH.
     case notInstalled(String)
-    /// The CLI failed to start or did not finish within the timeout.
+    /// The CLI failed to start, printed nothing, crashed or did not finish within the timeout.
     case noResponse(String)
-    /// The CLI answered, but there are no quotas in the output: usually not signed in.
+    /// The CLI answered, but there are no quotas in the output: signed out, or
+    /// the service sent no limits this time (it happens while signed in).
     case unparsable(String)
 
     /// Localized; used in logs too, where the language does not matter.
     nonisolated var message: String {
         switch self {
         case .notInstalled(let cli): return L10n.tr("%@ not found — install the CLI or add it to PATH", cli)
-        case .noResponse(let cli): return L10n.tr("%@ did not respond in time", cli)
-        case .unparsable(let cli): return L10n.tr("%@ returned no quotas — sign in to %@", cli, cli)
+        case .noResponse(let cli): return L10n.tr("%@ did not respond", cli)
+        case .unparsable(let cli): return L10n.tr("%@ returned no quotas — check the network and that you are signed in", cli)
         }
     }
 
@@ -333,7 +348,7 @@ enum CollectorError: Error, Equatable, Codable {
         switch self {
         case .notInstalled(let cli): return L10n.tr("%@ not found", cli)
         case .noResponse(let cli): return L10n.tr("%@ not responding", cli)
-        case .unparsable(let cli): return L10n.tr("sign in to %@", cli)
+        case .unparsable(let cli): return L10n.tr("no quotas from %@", cli)
         }
     }
 }
