@@ -20,10 +20,12 @@ enum ClaudeCollector {
         // A background poll must not run the user's hooks and MCP servers
         // (--safe-mode) or leave a session file behind every few minutes.
         // An older claude would reject these flags, so they go only if it has them.
-        let quiet = supportsQuietFlags(binary) ? ["--safe-mode", "--no-session-persistence"] : []
+        guard let quiet = supportsQuietFlags(binary) else {
+            return .failure(.noResponse("claude"))
+        }
         guard let rawString = CLIRunner.run(
             binary: binary,
-            arguments: quiet + ["-p", "/usage", "--output-format", "json"],
+            arguments: (quiet ? ["--safe-mode", "--no-session-persistence"] : []) + ["-p", "/usage", "--output-format", "json"],
             timeout: timeout
         ), !rawString.isBlank else {
             return .failure(.noResponse("claude"))
@@ -35,25 +37,31 @@ enum ClaudeCollector {
     }
 
     private static let lock = NSLock()
-    /// Per resolved binary path: an update installs a new version under a new
-    /// path, so the answer is cached for the life of the app.
+    /// Keyed by the resolved binary and its modification time: an update,
+    /// in place or under a new path, is asked again.
     private static var quietFlagSupport: [String: Bool] = [:]
 
     /// Whether this claude knows --safe-mode and --no-session-persistence.
     /// `--help` answers in a fraction of a second, without network or hooks.
-    private static func supportsQuietFlags(_ binary: String) -> Bool {
-        let key = URL(fileURLWithPath: binary).resolvingSymlinksInPath().path
+    /// nil — `--help` did not answer: polling without the flags would run the
+    /// user's hooks, so this poll is skipped instead.
+    private static func supportsQuietFlags(_ binary: String) -> Bool? {
+        let path = URL(fileURLWithPath: binary).resolvingSymlinksInPath().path
+        let modified = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date)?
+            .timeIntervalSince1970 ?? 0
+        let key = "\(path)@\(modified)"
         lock.lock()
         let cached = quietFlagSupport[key]
         lock.unlock()
         if let cached { return cached }
 
-        guard let help = CLIRunner.run(binary: binary, arguments: ["--help"], timeout: 10) else {
-            return false  // not cached: may be a timeout or sleep, ask again next time
+        guard let help = CLIRunner.run(binary: binary, arguments: ["--help"], timeout: 10), !help.isBlank else {
+            logger.warning("claude --help did not answer")
+            return nil
         }
         let supported = help.contains("--safe-mode") && help.contains("--no-session-persistence")
         if !supported {
-            logger.notice("claude at \(key) has no --safe-mode: polling it as a full session")
+            logger.notice("claude at \(path) has no --safe-mode: polling it as a full session")
         }
         lock.lock()
         quietFlagSupport[key] = supported
