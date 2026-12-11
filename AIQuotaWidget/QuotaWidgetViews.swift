@@ -123,11 +123,13 @@ struct CompactQuotaRowView: View {
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundColor(.white)
                     .lineLimit(1)
-                if let countdown = status.map({ QuotaFormat.countdown(to: $0.resetsAt, now: now) }), countdown != "—" {
-                    Text(verbatim: "· \(countdown)")
+                if let status {
+                    let detail = status.resetNote ?? QuotaFormat.countdown(to: status.resetsAt, now: now)
+                    Text(verbatim: "· \(detail)")
                         .font(.system(size: 8))
                         .foregroundColor(.gray)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
                 Spacer(minLength: 2)
                 if let status {

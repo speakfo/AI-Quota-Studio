@@ -84,36 +84,25 @@ enum ClaudeCollector {
             }
         }
 
-        let sessionPattern = #"Current session:\s*(\d+(?:\.\d+)?)%\s*used(?:\s*·\s*resets\s+([A-Za-z]+\s+\d+\s+at\s+\d+(?::\d+)?(?:am|pm))\s*\(([^)]+)\))?"#
+        var windows: [String: QuotaWindow] = [:]
+        windows[QuotaSnapshot.fiveHourKey] = parseWindow(label: "Current session", in: text)
         // Only "Current week:" or "Current week (all models):". A single model's
         // limit, "Current week (Fable)", must not become the weekly window,
         // whatever the order of the lines.
-        let weekPattern = #"Current week(?:\s*\(all models\))?:\s*(\d+(?:\.\d+)?)%\s*used(?:\s*·\s*resets\s+([A-Za-z]+\s+\d+\s+at\s+\d+(?::\d+)?(?:am|pm))\s*\(([^)]+)\))?"#
-
-        var windows: [String: QuotaWindow] = [:]
-
-        if let mSess = firstMatch(pattern: sessionPattern, in: text),
-           let usedStr = mSess[1], let used = Double(usedStr) {
-            let dateStr = mSess.count > 2 ? mSess[2] : nil
-            let tzStr = mSess.count > 3 ? mSess[3] : nil
-            windows[QuotaSnapshot.fiveHourKey] = QuotaWindow(
-                usedPercentage: used,
-                resetsAt: parseDate(dateStr: dateStr, tzStr: tzStr)
-            )
-        }
-
-        if let mWeek = firstMatch(pattern: weekPattern, in: text),
-           let usedStr = mWeek[1], let used = Double(usedStr) {
-            let dateStr = mWeek.count > 2 ? mWeek[2] : nil
-            let tzStr = mWeek.count > 3 ? mWeek[3] : nil
-            windows[QuotaSnapshot.sevenDayKey] = QuotaWindow(
-                usedPercentage: used,
-                resetsAt: parseDate(dateStr: dateStr, tzStr: tzStr)
-            )
-        }
+        windows[QuotaSnapshot.sevenDayKey] = parseWindow(label: #"Current week(?:\h*\(all models\))?"#, in: text)
 
         guard !windows.isEmpty else { return nil }
         return QuotaSnapshot(updatedAt: Date(), source: "claude-usage", windows: windows)
+    }
+
+    private static func parseWindow(label: String, in text: String) -> QuotaWindow? {
+        // Newer versions insert "11m of 5h" or "day 3 of 7" before the reset.
+        // Stay on the same line: an idle session may have no reset at all.
+        let usage = #":\h*(\d+(?:\.\d+)?)%\h*used"#
+        let reset = #"(?:.*?·\h*resets\h+([A-Za-z]+\h+\d+\h+at\h+\d+(?::\d+)?(?:am|pm))\h*\(([^)\r\n]+)\))?"#
+        guard let match = firstMatch(pattern: label + usage + reset, in: text),
+              let percentage = match[1], let used = Double(percentage) else { return nil }
+        return QuotaWindow(usedPercentage: used, resetsAt: parseDate(dateStr: match[2], tzStr: match[3]))
     }
 
     static func parseDate(dateStr: String?, tzStr: String?, now: Date = Date()) -> Date? {
